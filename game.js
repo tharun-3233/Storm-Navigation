@@ -9,6 +9,8 @@
   const statusText = document.getElementById("statusText");
   const timerLabel = document.getElementById("timerLabel"); const timerValue = document.getElementById("timerValue"); const timerCard = document.querySelector(".timer-card");
   const levelValue = document.getElementById("levelValue"); const playerStatus = document.getElementById("playerStatus"); const weatherValue = document.getElementById("weatherValue"); const navigationValue = document.getElementById("navigationValue"); const scoreValue = document.getElementById("scoreValue"); const pauseButton = document.getElementById("pauseButton");
+  const muteButton = document.getElementById("muteButton"); const volumeControl = document.getElementById("volumeControl");
+  const audio = { context: null, master: null, muted: false, volume: .35, interacted: false };
   const positionValue = document.getElementById("positionValue"); const shelterValue = document.getElementById("shelterValue"); const shelterArrow = document.getElementById("shelterArrow"); const routeList = document.getElementById("routeList"); const routeWeather = document.getElementById("routeWeather");
   const menuScreen = document.getElementById("menuScreen");
   const panel = document.getElementById("panel");
@@ -17,7 +19,7 @@
   const lessonHint = document.getElementById("lessonHint");
 
   const input = new Set();
-  const state = { width: 0, height: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, paused: false, outcome: "active", tutorialCompleted: false, tutorialStep: 0, tutorialMovement: new Set(), tutorialSafeRoute: false, level: 1, timeElapsed: 0, timeRemaining: 0, score: 0, geometryClock: 0, geometryPhase: 0,
+  const state = { width: 0, height: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, paused: false, outcome: "active", tutorialCompleted: false, tutorialStep: 0, tutorialMovement: new Set(), tutorialSafeRoute: false, level: 1, timeElapsed: 0, timeRemaining: 0, score: 0, geometryClock: 0, geometryPhase: 0, lightning: 0, soundClock: 0, rain: [],
     player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, environment: { roads: [], water: [], buildings: [], trees: [], rocks: [], safeZones: [], start: { x: .14, y: .82 } }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
@@ -25,8 +27,11 @@
     window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "p"].includes(key)) event.preventDefault(); if (key === "p" && state.inGame) togglePauseMenu(); if (!state.inGame && ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) state.tutorialMovement.add(key); input.add(key); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
-    panelBody.addEventListener("click", event => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) handleAction(action); });
+    panelBody.addEventListener("click", event => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) { playTone(330, .06, "sine"); handleAction(action); } });
     pauseButton.addEventListener("click", () => { if (state.inGame) togglePauseMenu(); });
+    muteButton.addEventListener("click", () => { audio.muted = !audio.muted; muteButton.classList.toggle("muted", audio.muted); muteButton.textContent = audio.muted ? "×" : "♫"; playTone(220, .08, "sine"); });
+    volumeControl.addEventListener("input", event => { audio.volume = Number(event.target.value); if (audio.master) audio.master.gain.value = audio.volume; });
+    document.addEventListener("pointerdown", () => { audio.interacted = true; ensureAudio(); }, { once: true });
     routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
     state.environment.roads = [{ x: .08, y: .46, width: .84, height: .10 }, { x: .48, y: .18, width: .08, height: .68 }, { x: .18, y: .76, width: .38, height: .08 }];
@@ -41,9 +46,13 @@
     state.shelters = [{ x: .82, y: .12, width: 64, height: 48, type: "shelter" }];
     state.stormZones = [{ x: .32, y: .08, width: 150, height: 74, type: "storm" }, { x: .30, y: .66, width: 138, height: 92, type: "storm" }];
     for (let i = 0; i < 24; i += 1) state.waves.push({ x: Math.random(), y: Math.random(), length: 30 + Math.random() * 80, speed: .3 + Math.random() * .7, opacity: .08 + Math.random() * .18 });
+    for (let i = 0; i < 90; i += 1) state.rain.push({ x: Math.random(), y: Math.random(), speed: .35 + Math.random() * .65, length: 8 + Math.random() * 12 });
     updateNavigation();
     requestAnimationFrame(gameLoop);
   }
+
+  function ensureAudio() { if (!audio.interacted || audio.context) return; try { audio.context = new (window.AudioContext || window.webkitAudioContext)(); audio.master = audio.context.createGain(); audio.master.gain.value = audio.volume; audio.master.connect(audio.context.destination); } catch (error) { audio.context = null; } }
+  function playTone(frequency, duration = .12, type = "sine") { ensureAudio(); if (!audio.context || audio.muted) return; const oscillator = audio.context.createOscillator(); const gain = audio.context.createGain(); oscillator.type = type; oscillator.frequency.value = frequency; gain.gain.setValueAtTime(.001, audio.context.currentTime); gain.gain.exponentialRampToValueAtTime(.12, audio.context.currentTime + .01); gain.gain.exponentialRampToValueAtTime(.001, audio.context.currentTime + duration); oscillator.connect(gain); gain.connect(audio.master); oscillator.start(); oscillator.stop(audio.context.currentTime + duration); }
 
   function handleAction(action) {
     if (action === "play" || action === "replay") { if (action === "play" && !state.tutorialCompleted) beginTutorial(); else startLevel(action === "replay" ? state.level : 1); return; }
@@ -87,9 +96,11 @@
   }
 
   function update(delta) {
-    state.elapsed += delta;
+    state.elapsed += delta; if (Math.floor(state.elapsed) % 12 === 0 && state.elapsed % 12 < delta) { state.lightning = .45; playTone(58, .3, "sawtooth"); }
+    state.lightning = Math.max(0, state.lightning - delta); state.rain.forEach(drop => { drop.y = (drop.y + drop.speed * delta) % 1; });
     if (state.paused || !state.inGame) { updateTimerDisplay(); return; }
     state.timeElapsed += delta;
+    state.soundClock += delta; if (state.soundClock > .3 && (state.player.vx || state.player.vy)) { playTone(95, .04, "triangle"); state.soundClock = 0; }
     if (state.inGame && state.level === 2) { state.timeRemaining = Math.max(0, state.timeRemaining - delta); state.geometryClock += delta; const untilShift = 10 - (state.geometryClock % 10); lessonHint.textContent = `LEVEL 2 · ${Math.ceil(state.timeRemaining).toString().padStart(2, "0")}s · ${untilShift <= 3 ? "GEOMETRY SHIFT IN " + Math.ceil(untilShift) + "s" : "Routes are changing with the tide"}`; lessonHint.classList.toggle("warning", untilShift <= 3); if (state.geometryClock >= 10) shiftGeometry(); if (state.timeRemaining <= 0) loseLevel(); }
     updateTimerDisplay();
     updateHud(); const left = input.has("a") || input.has("arrowleft"); const right = input.has("d") || input.has("arrowright");
@@ -139,7 +150,7 @@
 
   function render() {
     const { width, height } = state; context.clearRect(0, 0, width, height);
-    const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#193d4a"); gradient.addColorStop(1, "#081b27"); context.fillStyle = gradient; context.fillRect(0, 0, width, height); drawEnvironment();
+    const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#193d4a"); gradient.addColorStop(1, "#081b27"); context.fillStyle = gradient; context.fillRect(0, 0, width, height); drawEnvironment(); drawAtmosphere();
     context.strokeStyle = "#a7e8e51f"; context.lineWidth = 1;
     state.waves.forEach(wave => { const x = (wave.x * width + state.elapsed * wave.speed * 18) % (width + wave.length) - wave.length; const y = wave.y * height; context.globalAlpha = wave.opacity; context.beginPath(); context.moveTo(x, y); context.quadraticCurveTo(x + wave.length / 2, y - 4, x + wave.length, y); context.stroke(); }); context.globalAlpha = 1;
     state.stormZones.forEach(zone => { const bounds = obstacleBounds(zone); context.fillStyle = "#7b536033"; context.strokeStyle = "#d8909d55"; context.setLineDash([6, 5]); context.beginPath(); context.roundRect(bounds.left, bounds.top, zone.width, zone.height, 12); context.fill(); context.stroke(); context.setLineDash([]); });
@@ -147,6 +158,8 @@
     state.shelters.forEach(shelter => { const bounds = obstacleBounds(shelter); context.fillStyle = "#c9a96b"; context.strokeStyle = "#ffe8a9"; context.beginPath(); context.roundRect(bounds.left, bounds.top, shelter.width, shelter.height, 5); context.fill(); context.stroke(); context.fillStyle = "#15323b"; context.fillRect(bounds.left + 13, bounds.top + 18, shelter.width - 26, 30); });
     drawCharacter();
   }
+
+  function drawAtmosphere() { const { width, height } = state; context.strokeStyle = "#bfe9f044"; context.lineWidth = 1; state.rain.forEach(drop => { const x = drop.x * width; const y = drop.y * height; context.beginPath(); context.moveTo(x, y); context.lineTo(x - 5, y + drop.length); context.stroke(); }); if (state.lightning > 0) { context.fillStyle = `rgba(220, 248, 255, ${state.lightning * .16})`; context.fillRect(0, 0, width, height); } }
 
   function drawEnvironment() {
     const { width, height } = state; const rect = item => ({ x: item.x * width, y: item.y * height, width: item.width < 1 ? item.width * width : item.width, height: item.height < 1 ? item.height * height : item.height });
