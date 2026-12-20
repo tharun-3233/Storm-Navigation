@@ -7,6 +7,7 @@
   const windValue = document.getElementById("windValue");
   const visibilityValue = document.getElementById("visibilityValue");
   const statusText = document.getElementById("statusText");
+  const positionValue = document.getElementById("positionValue"); const shelterValue = document.getElementById("shelterValue"); const shelterArrow = document.getElementById("shelterArrow"); const routeList = document.getElementById("routeList"); const routeWeather = document.getElementById("routeWeather");
   const menuScreen = document.getElementById("menuScreen");
   const panel = document.getElementById("panel");
   const panelTitle = document.getElementById("panelTitle");
@@ -14,16 +15,18 @@
 
   const input = new Set();
   const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
-    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 } }, obstacles: [], waves: [] };
+    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 } }, obstacles: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
     window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) event.preventDefault(); input.add(key); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
+    routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
     state.obstacles = [{ x: .18, y: .26, width: 100, height: 24 }, { x: .66, y: .62, width: 126, height: 26 }, { x: .42, y: .78, width: 76, height: 20 }];
     for (let i = 0; i < 24; i += 1) state.waves.push({ x: Math.random(), y: Math.random(), length: 30 + Math.random() * 80, speed: .3 + Math.random() * .7, opacity: .08 + Math.random() * .18 });
+    updateNavigation();
     requestAnimationFrame(gameLoop);
   }
 
@@ -62,7 +65,11 @@
     const headings = { north: 0, east: 90, south: 180, west: 270 }; headingValue.textContent = `${String(headings[state.player.direction]).padStart(3, "0")}°`;
     windValue.textContent = `${state.wind} kn`; visibilityValue.textContent = `${state.visibility}%`;
     statusText.textContent = state.player.currentAnimation === "run" ? "Full speed ahead" : "Systems nominal";
+    updateNavigation();
   }
+
+  function routeIsSafe(route) { const targetX = route.target[0] * state.width; const targetY = route.target[1] * state.height; const blockedByWeather = state.wind >= 28 && route.bearing > 25 || state.visibility < 68 && route.bearing < 20; const blockedByObstacle = state.obstacles.some(obstacle => { const bounds = obstacleBounds(obstacle); const t = Math.max(0, Math.min(1, ((bounds.left - state.player.x) * (targetX - state.player.x) + (bounds.top - state.player.y) * (targetY - state.player.y)) / ((targetX - state.player.x) ** 2 + (targetY - state.player.y) ** 2 || 1))); const closeX = state.player.x + t * (targetX - state.player.x); const closeY = state.player.y + t * (targetY - state.player.y); return closeX > bounds.left - 18 && closeX < bounds.right + 18 && closeY > bounds.top - 18 && closeY < bounds.bottom + 18; }); return !blockedByWeather && !blockedByObstacle; }
+  function updateNavigation() { const x = (state.player.x / state.width * 100).toFixed(1); const y = (state.player.y / state.height * 100).toFixed(1); positionValue.textContent = `${y}% N · ${x}% E`; const route = state.routes[state.selectedRoute]; const safe = routeIsSafe(route); shelterValue.textContent = `${route.name.toUpperCase()} · ${String(route.bearing).padStart(3, "0")}°`; shelterArrow.textContent = route.bearing < 45 ? "↑" : route.bearing < 110 ? "↗" : "↘"; routeWeather.textContent = state.wind >= 28 ? "WIND ADVISORY" : "CLEARING"; routeList.innerHTML = state.routes.map((item, index) => { const itemSafe = routeIsSafe(item); return `<button class="route-item ${index === state.selectedRoute ? "selected" : ""} ${itemSafe ? "" : "blocked"}" data-route="${index}" ${itemSafe ? "" : "disabled"}><i class="route-light"></i><span class="route-name">${item.name}</span><span class="route-status">${itemSafe ? "OPEN" : "BLOCKED"}</span></button>`; }).join(""); if (!safe) { const firstSafe = state.routes.findIndex(routeItem => routeIsSafe(routeItem)); if (firstSafe >= 0 && firstSafe !== state.selectedRoute) state.selectedRoute = firstSafe; } }
 
   function playerBounds(x = state.player.x, y = state.player.y) { const p = state.player; return { left: x - p.width / 2 + p.collision.left, right: x + p.width / 2 - p.collision.right, top: y - p.height / 2 + p.collision.top, bottom: y + p.height / 2 - p.collision.bottom }; }
   function obstacleBounds(obstacle) { return { left: obstacle.x * state.width, right: obstacle.x * state.width + obstacle.width, top: obstacle.y * state.height, bottom: obstacle.y * state.height + obstacle.height }; }
