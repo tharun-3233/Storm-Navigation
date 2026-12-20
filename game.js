@@ -7,18 +7,30 @@
   const windValue = document.getElementById("windValue");
   const visibilityValue = document.getElementById("visibilityValue");
   const statusText = document.getElementById("statusText");
+  const menuScreen = document.getElementById("menuScreen");
+  const panel = document.getElementById("panel");
+  const panelTitle = document.getElementById("panelTitle");
+  const panelBody = document.getElementById("panelBody");
 
   const input = new Set();
-  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72,
+  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
     player: { x: 0, y: 0, angle: 0, speed: 0 }, waves: [] };
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
     window.addEventListener("keydown", event => { input.add(event.key.toLowerCase()); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
+    document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     resizeCanvas();
     for (let i = 0; i < 24; i += 1) state.waves.push({ x: Math.random(), y: Math.random(), length: 30 + Math.random() * 80, speed: .3 + Math.random() * .7, opacity: .08 + Math.random() * .18 });
     requestAnimationFrame(gameLoop);
+  }
+
+  function handleAction(action) {
+    if (action === "play") { state.inGame = true; menuScreen.hidden = true; panel.hidden = true; statusText.textContent = "Voyage in progress"; return; }
+    if (action === "exit" || action === "back") { state.inGame = false; menuScreen.hidden = false; panel.hidden = true; statusText.textContent = "Systems nominal"; return; }
+    const content = { tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read the wind, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><div class="level-card active">01<br>FIRST LIGHT</div><div class="level-card">02<br>DEEP WATER</div><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
+    if (content) { panelTitle.textContent = content[0]; panelBody.innerHTML = `<p>${content[1]}</p>`; menuScreen.hidden = true; panel.hidden = false; }
   }
 
   function resizeCanvas() {
@@ -35,6 +47,7 @@
     state.elapsed += delta;
     const left = input.has("a") || input.has("arrowleft"); const right = input.has("d") || input.has("arrowright");
     const forward = input.has("w") || input.has("arrowup"); const reverse = input.has("s") || input.has("arrowdown");
+    if (!state.inGame) return;
     state.player.angle += (right - left) * 2.5 * delta;
     state.player.speed += (forward - reverse) * 95 * delta;
     state.player.speed *= Math.pow(.08, delta); state.player.speed = Math.max(-45, Math.min(120, state.player.speed));

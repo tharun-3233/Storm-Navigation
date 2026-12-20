@@ -22,6 +22,24 @@
 
     <section class="game-stage">
       <canvas id="gameCanvas" aria-label="Storm Navigation game area"></canvas>
+      <div class="cloud-layer" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="menu-screen" id="menuScreen">
+        <div class="menu-content">
+          <p class="menu-kicker">G0639 // EXPEDITION CONTROL</p>
+          <h2>STORM<br><em>NAVIGATION</em></h2>
+          <p class="menu-subtitle">Chart a course through the unknown.</p>
+          <nav class="menu-actions" aria-label="Main menu">
+            <button class="menu-button primary" data-action="play">Play voyage <span>→</span></button>
+            <button class="menu-button" data-action="tutorial">Tutorial <span>↗</span></button>
+            <button class="menu-button" data-action="levels">Level select <span>↗</span></button>
+            <button class="menu-button" data-action="settings">Settings <span>↗</span></button>
+          </nav>
+          <button class="back-button" data-action="exit">Exit to title</button>
+        </div>
+      </div>
+      <div class="panel" id="panel" hidden>
+        <div class="panel-inner"><button class="close-button" data-action="back" aria-label="Back to menu">×</button><p class="menu-kicker" id="panelKicker">G0639 // BRIEFING</p><h2 id="panelTitle">Tutorial</h2><div id="panelBody"></div></div>
+      </div>
       <div class="hud" aria-live="polite">
         <div class="hud-card"><span>HEADING</span><strong id="headingValue">000°</strong></div>
         <div class="hud-card"><span>WIND</span><strong id="windValue">24 kn</strong></div>
