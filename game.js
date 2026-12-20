@@ -15,7 +15,7 @@
 
   const input = new Set();
   const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
-    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
+    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, environment: { roads: [], water: [], buildings: [], trees: [], rocks: [], safeZones: [], start: { x: .14, y: .82 } }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
@@ -24,10 +24,17 @@
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
+    state.environment.roads = [{ x: .08, y: .46, width: .84, height: .10 }, { x: .48, y: .18, width: .08, height: .68 }, { x: .18, y: .76, width: .38, height: .08 }];
+    state.environment.water = [{ x: .71, y: .67, width: .24, height: .25 }, { x: .01, y: .04, width: .18, height: .20 }];
+    state.environment.buildings = [{ x: .09, y: .20, width: 78, height: 58 }, { x: .23, y: .20, width: 66, height: 52 }, { x: .72, y: .20, width: 78, height: 58 }];
+    state.environment.trees = [{ x: .08, y: .68, r: 18 }, { x: .15, y: .62, r: 15 }, { x: .29, y: .70, r: 17 }, { x: .59, y: .72, r: 16 }, { x: .63, y: .79, r: 19 }, { x: .57, y: .26, r: 17 }];
+    state.environment.rocks = [{ x: .36, y: .30, width: 34, height: 26 }, { x: .38, y: .68, width: 40, height: 24 }, { x: .84, y: .50, width: 36, height: 27 }];
+    state.environment.safeZones = [{ x: .04, y: .72, width: .20, height: .20 }, { x: .76, y: .08, width: .18, height: .16 }];
+    state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y;
     state.walls = [{ x: 0, y: 0, width: 1, height: 1, type: "wall" }];
     state.obstacles = [{ x: .18, y: .26, width: 100, height: 24 }, { x: .66, y: .62, width: 126, height: 26 }, { x: .42, y: .78, width: 76, height: 20 }];
     state.shelters = [{ x: .82, y: .12, width: 64, height: 48, type: "shelter" }];
-    state.stormZones = [{ x: .32, y: .08, width: 150, height: 74, type: "storm" }, { x: .05, y: .66, width: 138, height: 92, type: "storm" }];
+    state.stormZones = [{ x: .32, y: .08, width: 150, height: 74, type: "storm" }, { x: .30, y: .66, width: 138, height: 92, type: "storm" }];
     for (let i = 0; i < 24; i += 1) state.waves.push({ x: Math.random(), y: Math.random(), length: 30 + Math.random() * 80, speed: .3 + Math.random() * .7, opacity: .08 + Math.random() * .18 });
     updateNavigation();
     requestAnimationFrame(gameLoop);
@@ -77,7 +84,8 @@
   function playerBounds(x = state.player.x, y = state.player.y) { const p = state.player; return { left: x - p.width / 2 + p.collision.left, right: x + p.width / 2 - p.collision.right, top: y - p.height / 2 + p.collision.top, bottom: y + p.height / 2 - p.collision.bottom }; }
   function obstacleBounds(obstacle) { return { left: obstacle.x * state.width, right: obstacle.x * state.width + obstacle.width, top: obstacle.y * state.height, bottom: obstacle.y * state.height + obstacle.height }; }
   function overlaps(first, second) { return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top; }
-  function solidColliders() { return [...state.walls, ...state.obstacles, ...state.shelters].map(obstacleBounds); }
+  function environmentColliders() { return [...state.environment.buildings, ...state.environment.rocks].map(item => ({ left: item.x * state.width, right: item.x * state.width + item.width, top: item.y * state.height, bottom: item.y * state.height + item.height })); }
+  function solidColliders() { return [...state.walls, ...state.obstacles, ...state.shelters].map(obstacleBounds).concat(environmentColliders()); }
   function moveWithCollision(dx, dy) {
     const p = state.player; const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6)); const stepX = dx / steps; const stepY = dy / steps; let hit = false;
     for (let step = 0; step < steps; step += 1) {
@@ -91,13 +99,24 @@
 
   function render() {
     const { width, height } = state; context.clearRect(0, 0, width, height);
-    const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#193d4a"); gradient.addColorStop(1, "#081b27"); context.fillStyle = gradient; context.fillRect(0, 0, width, height);
+    const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#193d4a"); gradient.addColorStop(1, "#081b27"); context.fillStyle = gradient; context.fillRect(0, 0, width, height); drawEnvironment();
     context.strokeStyle = "#a7e8e51f"; context.lineWidth = 1;
     state.waves.forEach(wave => { const x = (wave.x * width + state.elapsed * wave.speed * 18) % (width + wave.length) - wave.length; const y = wave.y * height; context.globalAlpha = wave.opacity; context.beginPath(); context.moveTo(x, y); context.quadraticCurveTo(x + wave.length / 2, y - 4, x + wave.length, y); context.stroke(); }); context.globalAlpha = 1;
     state.stormZones.forEach(zone => { const bounds = obstacleBounds(zone); context.fillStyle = "#7b536033"; context.strokeStyle = "#d8909d55"; context.setLineDash([6, 5]); context.beginPath(); context.roundRect(bounds.left, bounds.top, zone.width, zone.height, 12); context.fill(); context.stroke(); context.setLineDash([]); });
     state.obstacles.forEach(obstacle => { const bounds = obstacleBounds(obstacle); context.fillStyle = "#07161ccc"; context.strokeStyle = "#75c8c044"; context.beginPath(); context.roundRect(bounds.left, bounds.top, obstacle.width, obstacle.height, 8); context.fill(); context.stroke(); context.fillStyle = "#b9eee31c"; context.fillRect(bounds.left + 12, bounds.top + 5, obstacle.width - 24, 2); });
     state.shelters.forEach(shelter => { const bounds = obstacleBounds(shelter); context.fillStyle = "#c9a96b"; context.strokeStyle = "#ffe8a9"; context.beginPath(); context.roundRect(bounds.left, bounds.top, shelter.width, shelter.height, 5); context.fill(); context.stroke(); context.fillStyle = "#15323b"; context.fillRect(bounds.left + 13, bounds.top + 18, shelter.width - 26, 30); });
     drawCharacter();
+  }
+
+  function drawEnvironment() {
+    const { width, height } = state; const rect = item => ({ x: item.x * width, y: item.y * height, width: item.width < 1 ? item.width * width : item.width, height: item.height < 1 ? item.height * height : item.height });
+    state.environment.water.forEach(area => { const box = rect(area); context.fillStyle = "#0b4054"; context.strokeStyle = "#65c9d044"; context.beginPath(); context.roundRect(box.x, box.y, box.width, box.height, 18); context.fill(); context.stroke(); for (let y = box.y + 14; y < box.y + box.height; y += 20) { context.strokeStyle = "#73d5df35"; context.beginPath(); context.moveTo(box.x + 12, y); context.quadraticCurveTo(box.x + 34, y - 4, box.x + 56, y); context.stroke(); } });
+    state.environment.safeZones.forEach(area => { const box = rect(area); context.fillStyle = "#6ad4a415"; context.strokeStyle = "#6ce0d166"; context.setLineDash([5, 5]); context.strokeRect(box.x, box.y, box.width, box.height); context.setLineDash([]); });
+    state.environment.roads.forEach(road => { const box = rect(road); context.fillStyle = "#8d8068"; context.fillRect(box.x, box.y, box.width, box.height); context.strokeStyle = "#cfc09a44"; context.setLineDash([12, 9]); context.beginPath(); context.moveTo(box.x, box.y + box.height / 2); context.lineTo(box.x + box.width, box.y + box.height / 2); context.stroke(); context.setLineDash([]); });
+    state.environment.buildings.forEach(building => { const box = rect(building); context.fillStyle = "#493d45"; context.strokeStyle = "#dbb7a366"; context.beginPath(); context.roundRect(box.x, box.y, box.width, box.height, 5); context.fill(); context.stroke(); context.fillStyle = "#75615d"; context.beginPath(); context.moveTo(box.x - 5, box.y + 5); context.lineTo(box.x + box.width / 2, box.y - 13); context.lineTo(box.x + box.width + 5, box.y + 5); context.closePath(); context.fill(); context.fillStyle = "#eac979"; context.fillRect(box.x + box.width / 2 - 7, box.y + box.height - 19, 14, 19); });
+    state.environment.trees.forEach(tree => { const x = tree.x * width; const y = tree.y * height; context.fillStyle = "#4b3429"; context.fillRect(x - 4, y + 6, 8, 16); context.fillStyle = "#183e3c"; context.strokeStyle = "#70c4a055"; context.beginPath(); context.arc(x, y, tree.r, 0, Math.PI * 2); context.fill(); context.stroke(); context.fillStyle = "#2d7061"; context.beginPath(); context.arc(x - 6, y - 7, tree.r * .55, 0, Math.PI * 2); context.fill(); });
+    state.environment.rocks.forEach(rock => { const box = rect(rock); context.fillStyle = "#455860"; context.strokeStyle = "#a6c2bd66"; context.beginPath(); context.ellipse(box.x + box.width / 2, box.y + box.height / 2, box.width / 2, box.height / 2, -.2, 0, Math.PI * 2); context.fill(); context.stroke(); });
+    context.fillStyle = "#6ce0d1"; context.strokeStyle = "#dffef7"; context.lineWidth = 2; context.beginPath(); context.arc(state.player.x, state.player.y + 30, 5 + Math.sin(state.elapsed * 3) * 2, 0, Math.PI * 2); context.stroke(); context.lineWidth = 1;
   }
 
   function drawCharacter() {
