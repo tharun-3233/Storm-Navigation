@@ -15,7 +15,7 @@
 
   const input = new Set();
   const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
-    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 } }, obstacles: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
+    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
@@ -24,7 +24,10 @@
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
+    state.walls = [{ x: 0, y: 0, width: 1, height: 1, type: "wall" }];
     state.obstacles = [{ x: .18, y: .26, width: 100, height: 24 }, { x: .66, y: .62, width: 126, height: 26 }, { x: .42, y: .78, width: 76, height: 20 }];
+    state.shelters = [{ x: .82, y: .12, width: 64, height: 48, type: "shelter" }];
+    state.stormZones = [{ x: .32, y: .08, width: 150, height: 74, type: "storm" }, { x: .05, y: .66, width: 138, height: 92, type: "storm" }];
     for (let i = 0; i < 24; i += 1) state.waves.push({ x: Math.random(), y: Math.random(), length: 30 + Math.random() * 80, speed: .3 + Math.random() * .7, opacity: .08 + Math.random() * .18 });
     updateNavigation();
     requestAnimationFrame(gameLoop);
@@ -60,11 +63,11 @@
     state.player.currentAnimation = moving ? (running ? "run" : "walk") : "idle";
     state.player.animationTime += delta * (running ? 12 : moving ? 8 : 3);
     state.player.frame = Math.floor(state.player.animationTime) % (state.player.currentAnimation === "idle" ? 2 : 4);
-    moveWithCollision(state.player.vx * delta, 0); moveWithCollision(0, state.player.vy * delta);
+    moveWithCollision(state.player.vx * delta, state.player.vy * delta);
     state.wind = Math.round(24 + Math.sin(state.elapsed * .35) * 5); state.visibility = Math.round(72 + Math.sin(state.elapsed * .2) * 8);
     const headings = { north: 0, east: 90, south: 180, west: 270 }; headingValue.textContent = `${String(headings[state.player.direction]).padStart(3, "0")}°`;
     windValue.textContent = `${state.wind} kn`; visibilityValue.textContent = `${state.visibility}%`;
-    statusText.textContent = state.player.currentAnimation === "run" ? "Full speed ahead" : "Systems nominal";
+    statusText.textContent = state.player.collisionState === "storm" ? "Storm zone — visibility reduced" : state.player.currentAnimation === "run" ? "Full speed ahead" : "Systems nominal";
     updateNavigation();
   }
 
@@ -74,11 +77,16 @@
   function playerBounds(x = state.player.x, y = state.player.y) { const p = state.player; return { left: x - p.width / 2 + p.collision.left, right: x + p.width / 2 - p.collision.right, top: y - p.height / 2 + p.collision.top, bottom: y + p.height / 2 - p.collision.bottom }; }
   function obstacleBounds(obstacle) { return { left: obstacle.x * state.width, right: obstacle.x * state.width + obstacle.width, top: obstacle.y * state.height, bottom: obstacle.y * state.height + obstacle.height }; }
   function overlaps(first, second) { return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top; }
+  function solidColliders() { return [...state.walls, ...state.obstacles, ...state.shelters].map(obstacleBounds); }
   function moveWithCollision(dx, dy) {
-    const p = state.player; const nextX = Math.max(p.width / 2 - p.collision.left, Math.min(state.width - p.width / 2 + p.collision.right, p.x + dx)); const horizontalBounds = playerBounds(nextX, p.y);
-    if (!state.obstacles.some(obstacle => overlaps(horizontalBounds, obstacleBounds(obstacle)))) p.x = nextX;
-    const nextY = Math.max(p.height / 2 - p.collision.top, Math.min(state.height - p.height / 2 + p.collision.bottom, p.y + dy)); const verticalBounds = playerBounds(p.x, nextY);
-    if (!state.obstacles.some(obstacle => overlaps(verticalBounds, obstacleBounds(obstacle)))) p.y = nextY;
+    const p = state.player; const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6)); const stepX = dx / steps; const stepY = dy / steps; let hit = false;
+    for (let step = 0; step < steps; step += 1) {
+      const nextX = Math.max(p.width / 2 - p.collision.left, Math.min(state.width - p.width / 2 + p.collision.right, p.x + stepX));
+      if (!solidColliders().some(collider => overlaps(playerBounds(nextX, p.y), collider))) p.x = nextX; else hit = true;
+      const nextY = Math.max(p.height / 2 - p.collision.top, Math.min(state.height - p.height / 2 + p.collision.bottom, p.y + stepY));
+      if (!solidColliders().some(collider => overlaps(playerBounds(p.x, nextY), collider))) p.y = nextY; else hit = true;
+    }
+    const inStorm = state.stormZones.some(zone => overlaps(playerBounds(), obstacleBounds(zone))); p.collisionState = inStorm ? "storm" : hit ? "solid" : "clear";
   }
 
   function render() {
@@ -86,7 +94,9 @@
     const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#193d4a"); gradient.addColorStop(1, "#081b27"); context.fillStyle = gradient; context.fillRect(0, 0, width, height);
     context.strokeStyle = "#a7e8e51f"; context.lineWidth = 1;
     state.waves.forEach(wave => { const x = (wave.x * width + state.elapsed * wave.speed * 18) % (width + wave.length) - wave.length; const y = wave.y * height; context.globalAlpha = wave.opacity; context.beginPath(); context.moveTo(x, y); context.quadraticCurveTo(x + wave.length / 2, y - 4, x + wave.length, y); context.stroke(); }); context.globalAlpha = 1;
+    state.stormZones.forEach(zone => { const bounds = obstacleBounds(zone); context.fillStyle = "#7b536033"; context.strokeStyle = "#d8909d55"; context.setLineDash([6, 5]); context.beginPath(); context.roundRect(bounds.left, bounds.top, zone.width, zone.height, 12); context.fill(); context.stroke(); context.setLineDash([]); });
     state.obstacles.forEach(obstacle => { const bounds = obstacleBounds(obstacle); context.fillStyle = "#07161ccc"; context.strokeStyle = "#75c8c044"; context.beginPath(); context.roundRect(bounds.left, bounds.top, obstacle.width, obstacle.height, 8); context.fill(); context.stroke(); context.fillStyle = "#b9eee31c"; context.fillRect(bounds.left + 12, bounds.top + 5, obstacle.width - 24, 2); });
+    state.shelters.forEach(shelter => { const bounds = obstacleBounds(shelter); context.fillStyle = "#c9a96b"; context.strokeStyle = "#ffe8a9"; context.beginPath(); context.roundRect(bounds.left, bounds.top, shelter.width, shelter.height, 5); context.fill(); context.stroke(); context.fillStyle = "#15323b"; context.fillRect(bounds.left + 13, bounds.top + 18, shelter.width - 26, 30); });
     drawCharacter();
   }
 
