@@ -15,7 +15,7 @@
   const lessonHint = document.getElementById("lessonHint");
 
   const input = new Set();
-  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
+  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, level: 1, timeRemaining: 0, geometryClock: 0, geometryPhase: 0,
     player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, environment: { roads: [], water: [], buildings: [], trees: [], rocks: [], safeZones: [], start: { x: .14, y: .82 } }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
@@ -45,9 +45,12 @@
   function handleAction(action) {
     if (action === "play" || action === "replay") { state.inGame = true; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; state.player.collisionState = "clear"; menuScreen.hidden = true; panel.hidden = true; lessonHint.textContent = "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = "Voyage in progress"; return; }
     if (action === "exit" || action === "back") { state.inGame = false; menuScreen.hidden = false; panel.hidden = true; statusText.textContent = "Systems nominal"; return; }
-    const content = { tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read the wind, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><div class="level-card active">01<br>FIRST LIGHT</div><div class="level-card">02<br>DEEP WATER</div><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
+    if (action === "level2") { startLevel(2); return; }
+    const content = { tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read route states, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><button class="level-card active" data-action="play">01<br>FIRST LIGHT</button><button class="level-card" data-action="level2">02<br>SHIFTING TIDE</button><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
     if (content) { panelTitle.textContent = content[0]; panelBody.innerHTML = `<p>${content[1]}</p>`; menuScreen.hidden = true; panel.hidden = false; }
   }
+
+  function startLevel(level) { state.level = level; state.inGame = true; state.timeRemaining = level === 2 ? 75 : 0; state.geometryClock = 0; state.geometryPhase = 0; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; menuScreen.hidden = true; panel.hidden = true; lessonHint.classList.remove("warning"); lessonHint.textContent = level === 2 ? "LEVEL 2 · 01:15 · Geometry shift in 10 seconds" : "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = level === 2 ? "Medium route active" : "Voyage in progress"; }
 
   function completeLevel() { state.inGame = false; panelTitle.textContent = "Shelter reached"; panelBody.innerHTML = '<p class="completion-mark">✓</p><p><strong>LEVEL 1 COMPLETE</strong></p><p>You learned the essentials: move with the helm, read route states, and adapt when the weather shifts.</p><button class="menu-button primary" data-action="replay">Replay level <span>↻</span></button>'; menuScreen.hidden = true; panel.hidden = false; statusText.textContent = "Shelter secured"; lessonHint.textContent = "LEVEL 1 COMPLETE · Shelter secured"; }
 
