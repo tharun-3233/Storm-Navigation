@@ -55,7 +55,7 @@
   function playTone(frequency, duration = .12, type = "sine") { ensureAudio(); if (!audio.context || audio.muted) return; const oscillator = audio.context.createOscillator(); const gain = audio.context.createGain(); oscillator.type = type; oscillator.frequency.value = frequency; gain.gain.setValueAtTime(.001, audio.context.currentTime); gain.gain.exponentialRampToValueAtTime(.12, audio.context.currentTime + .01); gain.gain.exponentialRampToValueAtTime(.001, audio.context.currentTime + duration); oscillator.connect(gain); gain.connect(audio.master); oscillator.start(); oscillator.stop(audio.context.currentTime + duration); }
 
   function handleAction(action) {
-    if (action === "play" || action === "replay") { if (action === "play" && !state.tutorialCompleted) beginTutorial(); else startLevel(action === "replay" ? state.level : 1); return; }
+    if (action === "play" || action === "replay") { if (action === "play" && !state.tutorialCompleted) beginTutorial(); else { setGameState("playing"); startLevel(action === "replay" ? state.level : 1); } return; }
     if (action === "mainMenu") { state.inGame = false; state.paused = false; setGameState("mainMenu"); menuScreen.hidden = false; panel.hidden = true; statusText.textContent = "Systems nominal"; return; }
     if (action === "nextLevel") { startLevel(Math.min(2, state.level + 1)); return; }
     if (action === "tutorial" || action === "beginTutorial") { beginTutorial(); return; }
@@ -67,7 +67,7 @@
     if (action === "restart") { startLevel(state.level); return; }
     if (action === "resume") { togglePauseMenu(); return; }
     if (action === "exit" || action === "back") { state.inGame = false; state.paused = false; setGameState("mainMenu"); menuScreen.hidden = false; panel.hidden = true; statusText.textContent = "Systems nominal"; return; }
-    if (action === "level2") { startLevel(2); return; }
+    if (action === "level2") { setGameState("playing"); startLevel(2); return; }
     const content = { rules: ["Rules & regulations", "<ol><li>Reach the designated shelter safely.</li><li>Use the helm controls to navigate.</li><li>Weather changes which routes are open.</li><li>Blocked routes and storm zones cannot be entered.</li><li>Follow the active level objective.</li><li>Level 1 teaches navigation; Level 2 adds shifting geometry and a countdown.</li><li>Safe shelter arrival is victory. Failing the objective is defeat.</li></ol>"], tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read route states, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><button class="level-card active" data-action="play">01<br>FIRST LIGHT</button><button class="level-card" data-action="level2">02<br>SHIFTING TIDE</button><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
     if (content) { if (action === "levels") setGameState("levelSelection"); panelTitle.textContent = content[0]; panelBody.innerHTML = `<p>${content[1]}</p>`; menuScreen.hidden = true; panel.hidden = false; }
   }
