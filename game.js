@@ -12,6 +12,7 @@
   const panel = document.getElementById("panel");
   const panelTitle = document.getElementById("panelTitle");
   const panelBody = document.getElementById("panelBody");
+  const lessonHint = document.getElementById("lessonHint");
 
   const input = new Set();
   const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
@@ -22,6 +23,7 @@
     window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) event.preventDefault(); input.add(key); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
+    panelBody.addEventListener("click", event => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) handleAction(action); });
     routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
     state.environment.roads = [{ x: .08, y: .46, width: .84, height: .10 }, { x: .48, y: .18, width: .08, height: .68 }, { x: .18, y: .76, width: .38, height: .08 }];
@@ -41,11 +43,13 @@
   }
 
   function handleAction(action) {
-    if (action === "play") { state.inGame = true; menuScreen.hidden = true; panel.hidden = true; statusText.textContent = "Voyage in progress"; return; }
+    if (action === "play" || action === "replay") { state.inGame = true; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; state.player.collisionState = "clear"; menuScreen.hidden = true; panel.hidden = true; lessonHint.textContent = "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = "Voyage in progress"; return; }
     if (action === "exit" || action === "back") { state.inGame = false; menuScreen.hidden = false; panel.hidden = true; statusText.textContent = "Systems nominal"; return; }
     const content = { tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read the wind, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><div class="level-card active">01<br>FIRST LIGHT</div><div class="level-card">02<br>DEEP WATER</div><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
     if (content) { panelTitle.textContent = content[0]; panelBody.innerHTML = `<p>${content[1]}</p>`; menuScreen.hidden = true; panel.hidden = false; }
   }
+
+  function completeLevel() { state.inGame = false; panelTitle.textContent = "Shelter reached"; panelBody.innerHTML = '<p class="completion-mark">✓</p><p><strong>LEVEL 1 COMPLETE</strong></p><p>You learned the essentials: move with the helm, read route states, and adapt when the weather shifts.</p><button class="menu-button primary" data-action="replay">Replay level <span>↻</span></button>'; menuScreen.hidden = true; panel.hidden = false; statusText.textContent = "Shelter secured"; lessonHint.textContent = "LEVEL 1 COMPLETE · Shelter secured"; }
 
   function resizeCanvas() {
     const bounds = canvas.getBoundingClientRect();
@@ -89,7 +93,7 @@
   function obstacleBounds(obstacle) { return { left: obstacle.x * state.width, right: obstacle.x * state.width + obstacle.width, top: obstacle.y * state.height, bottom: obstacle.y * state.height + obstacle.height }; }
   function overlaps(first, second) { return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top; }
   function environmentColliders() { return [...state.environment.buildings, ...state.environment.rocks].map(item => ({ left: item.x * state.width, right: item.x * state.width + item.width, top: item.y * state.height, bottom: item.y * state.height + item.height })); }
-  function solidColliders() { const weatherBarriers = state.stormZones.filter(zone => !overlaps(playerBounds(), obstacleBounds(zone))); return [...state.walls, ...state.obstacles, ...state.shelters, ...weatherBarriers].map(obstacleBounds).concat(environmentColliders()); }
+  function solidColliders() { const weatherBarriers = state.stormZones.filter(zone => !overlaps(playerBounds(), obstacleBounds(zone))); return [...state.walls, ...state.obstacles, ...weatherBarriers].map(obstacleBounds).concat(environmentColliders()); }
   function moveWithCollision(dx, dy) {
     const p = state.player; const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6)); const stepX = dx / steps; const stepY = dy / steps; let hit = false;
     for (let step = 0; step < steps; step += 1) {
@@ -99,6 +103,7 @@
       if (!solidColliders().some(collider => overlaps(playerBounds(p.x, nextY), collider))) p.y = nextY; else hit = true;
     }
     const inStorm = state.stormZones.some(zone => overlaps(playerBounds(), obstacleBounds(zone))); p.collisionState = inStorm ? "storm" : hit ? "solid" : "clear";
+    if (state.inGame && state.shelters.some(shelter => overlaps(playerBounds(), obstacleBounds(shelter)))) completeLevel();
   }
 
   function render() {
