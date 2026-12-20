@@ -22,11 +22,11 @@
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
-    window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "p"].includes(key)) event.preventDefault(); if (key === "p" && state.inGame) { state.paused = !state.paused; statusText.textContent = state.paused ? "Game paused" : "Voyage in progress"; } input.add(key); });
+    window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "p"].includes(key)) event.preventDefault(); if (key === "p" && state.inGame) togglePauseMenu(); input.add(key); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     panelBody.addEventListener("click", event => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) handleAction(action); });
-    pauseButton.addEventListener("click", () => { if (state.inGame) { state.paused = !state.paused; pauseButton.classList.toggle("paused", state.paused); pauseButton.textContent = state.paused ? "▶" : "Ⅱ"; statusText.textContent = state.paused ? "Game paused" : "Voyage in progress"; updateHud(); } });
+    pauseButton.addEventListener("click", () => { if (state.inGame) togglePauseMenu(); });
     routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
     state.environment.roads = [{ x: .08, y: .46, width: .84, height: .10 }, { x: .48, y: .18, width: .08, height: .68 }, { x: .18, y: .76, width: .38, height: .08 }];
@@ -46,12 +46,16 @@
   }
 
   function handleAction(action) {
-    if (action === "play" || action === "replay") { startLevel(1); return; }
+    if (action === "play" || action === "replay") { startLevel(action === "replay" ? state.level : 1); return; }
+    if (action === "restart") { startLevel(state.level); return; }
+    if (action === "resume") { togglePauseMenu(); return; }
     if (action === "exit" || action === "back") { state.inGame = false; menuScreen.hidden = false; panel.hidden = true; statusText.textContent = "Systems nominal"; return; }
     if (action === "level2") { startLevel(2); return; }
-    const content = { tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read route states, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><button class="level-card active" data-action="play">01<br>FIRST LIGHT</button><button class="level-card" data-action="level2">02<br>SHIFTING TIDE</button><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
+    const content = { rules: ["Rules & regulations", "<ol><li>Reach the designated shelter safely.</li><li>Use the helm controls to navigate.</li><li>Weather changes which routes are open.</li><li>Blocked routes and storm zones cannot be entered.</li><li>Follow the active level objective.</li><li>Level 1 teaches navigation; Level 2 adds shifting geometry and a countdown.</li><li>Safe shelter arrival is victory. Failing the objective is defeat.</li></ol>"], tutorial: ["Tutorial", "Use <strong>W A S D</strong> or the arrow keys to steer your vessel. Maintain momentum, read route states, and find a clear passage through the storm."], settings: ["Settings", "<p>Audio <strong>ON</strong></p><p>Screen shake <strong>STANDARD</strong></p><p>High contrast <strong>OFF</strong></p>"], levels: ["Level select", '<div class="level-grid"><button class="level-card active" data-action="play">01<br>FIRST LIGHT</button><button class="level-card" data-action="level2">02<br>SHIFTING TIDE</button><div class="level-card">03<br>EYE OF THE STORM</div></div>'] }[action];
     if (content) { panelTitle.textContent = content[0]; panelBody.innerHTML = `<p>${content[1]}</p>`; menuScreen.hidden = true; panel.hidden = false; }
   }
+
+  function togglePauseMenu() { state.paused = !state.paused; pauseButton.classList.toggle("paused", state.paused); pauseButton.textContent = state.paused ? "▶" : "Ⅱ"; if (state.paused) { panelTitle.textContent = "Voyage paused"; panelBody.innerHTML = '<p><strong>Navigation is paused.</strong></p><p>Your timer, weather, geometry, and score are frozen.</p><button class="menu-button primary" data-action="resume">Resume voyage <span>▶</span></button><button class="menu-button" data-action="restart">Restart level <span>↻</span></button><button class="back-button" data-action="exit">Exit to title</button>'; menuScreen.hidden = true; panel.hidden = false; } else { panel.hidden = true; } statusText.textContent = state.paused ? "Game paused" : "Voyage in progress"; updateHud(); }
 
   function startLevel(level) { state.level = level; state.inGame = true; state.paused = false; state.outcome = "active"; state.timeElapsed = 0; state.timeRemaining = level === 2 ? 75 : 0; state.geometryClock = 0; state.geometryPhase = 0; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; timerLabel.textContent = level === 2 ? "COUNTDOWN" : "ELAPSED"; timerCard.classList.remove("warning"); updateTimerDisplay(); menuScreen.hidden = true; panel.hidden = true; lessonHint.classList.remove("warning"); lessonHint.textContent = level === 2 ? "LEVEL 2 · 01:15 · Geometry shift in 10 seconds" : "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = level === 2 ? "Medium route active" : "Voyage in progress"; }
   function updateHud() { levelValue.textContent = String(state.level).padStart(2, "0"); playerStatus.textContent = state.paused ? "PAUSED" : state.inGame ? "NAVIGATING" : state.outcome === "won" ? "SHELTERED" : "READY"; weatherValue.textContent = state.wind >= 28 ? "STORM" : state.wind >= 24 ? "WINDY" : "CALM"; navigationValue.textContent = (state.routeStates[state.selectedRoute]?.state || "open").toUpperCase(); scoreValue.textContent = String(Math.max(0, Math.floor(state.score))).padStart(4, "0"); }
