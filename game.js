@@ -8,6 +8,7 @@
   const visibilityValue = document.getElementById("visibilityValue");
   const statusText = document.getElementById("statusText");
   const timerLabel = document.getElementById("timerLabel"); const timerValue = document.getElementById("timerValue"); const timerCard = document.querySelector(".timer-card");
+  const levelValue = document.getElementById("levelValue"); const playerStatus = document.getElementById("playerStatus"); const weatherValue = document.getElementById("weatherValue"); const navigationValue = document.getElementById("navigationValue"); const scoreValue = document.getElementById("scoreValue"); const pauseButton = document.getElementById("pauseButton");
   const positionValue = document.getElementById("positionValue"); const shelterValue = document.getElementById("shelterValue"); const shelterArrow = document.getElementById("shelterArrow"); const routeList = document.getElementById("routeList"); const routeWeather = document.getElementById("routeWeather");
   const menuScreen = document.getElementById("menuScreen");
   const panel = document.getElementById("panel");
@@ -16,7 +17,7 @@
   const lessonHint = document.getElementById("lessonHint");
 
   const input = new Set();
-  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, paused: false, outcome: "active", level: 1, timeElapsed: 0, timeRemaining: 0, geometryClock: 0, geometryPhase: 0,
+  const state = { width: 0, height: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, paused: false, outcome: "active", level: 1, timeElapsed: 0, timeRemaining: 0, score: 0, geometryClock: 0, geometryPhase: 0,
     player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, environment: { roads: [], water: [], buildings: [], trees: [], rocks: [], safeZones: [], start: { x: .14, y: .82 } }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
@@ -25,6 +26,7 @@
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     panelBody.addEventListener("click", event => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) handleAction(action); });
+    pauseButton.addEventListener("click", () => { if (state.inGame) { state.paused = !state.paused; pauseButton.classList.toggle("paused", state.paused); pauseButton.textContent = state.paused ? "▶" : "Ⅱ"; statusText.textContent = state.paused ? "Game paused" : "Voyage in progress"; updateHud(); } });
     routeList.addEventListener("click", event => { const route = event.target.closest(".route-item"); if (route && !route.disabled) state.selectedRoute = Number(route.dataset.route); });
     resizeCanvas();
     state.environment.roads = [{ x: .08, y: .46, width: .84, height: .10 }, { x: .48, y: .18, width: .08, height: .68 }, { x: .18, y: .76, width: .38, height: .08 }];
@@ -52,6 +54,7 @@
   }
 
   function startLevel(level) { state.level = level; state.inGame = true; state.paused = false; state.outcome = "active"; state.timeElapsed = 0; state.timeRemaining = level === 2 ? 75 : 0; state.geometryClock = 0; state.geometryPhase = 0; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; timerLabel.textContent = level === 2 ? "COUNTDOWN" : "ELAPSED"; timerCard.classList.remove("warning"); updateTimerDisplay(); menuScreen.hidden = true; panel.hidden = true; lessonHint.classList.remove("warning"); lessonHint.textContent = level === 2 ? "LEVEL 2 · 01:15 · Geometry shift in 10 seconds" : "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = level === 2 ? "Medium route active" : "Voyage in progress"; }
+  function updateHud() { levelValue.textContent = String(state.level).padStart(2, "0"); playerStatus.textContent = state.paused ? "PAUSED" : state.inGame ? "NAVIGATING" : state.outcome === "won" ? "SHELTERED" : "READY"; weatherValue.textContent = state.wind >= 28 ? "STORM" : state.wind >= 24 ? "WINDY" : "CALM"; navigationValue.textContent = (state.routeStates[state.selectedRoute]?.state || "open").toUpperCase(); scoreValue.textContent = String(Math.max(0, Math.floor(state.score))).padStart(4, "0"); }
   function formatTime(seconds) { const safeSeconds = Math.max(0, Math.floor(seconds)); return `${String(Math.floor(safeSeconds / 60)).padStart(2, "0")}:${String(safeSeconds % 60).padStart(2, "0")}`; }
   function updateTimerDisplay() { const value = state.level === 2 ? state.timeRemaining : state.timeElapsed; timerValue.textContent = formatTime(value); timerCard.classList.toggle("warning", state.level === 2 && state.timeRemaining <= 15); }
   function loseLevel() { state.inGame = false; state.paused = false; state.outcome = "lost"; state.timeRemaining = 0; updateTimerDisplay(); panelTitle.textContent = "Storm front arrived"; panelBody.innerHTML = '<p class="completion-mark">!</p><p><strong>VOYAGE LOST</strong></p><p>The countdown ended before shelter was reached. Review the open routes and try again.</p><button class="menu-button primary" data-action="replay">Retry level <span>↻</span></button>'; menuScreen.hidden = true; panel.hidden = false; statusText.textContent = "Countdown ended"; lessonHint.textContent = "LEVEL 2 · Voyage lost"; }
@@ -74,7 +77,7 @@
     state.timeElapsed += delta;
     if (state.inGame && state.level === 2) { state.timeRemaining = Math.max(0, state.timeRemaining - delta); state.geometryClock += delta; const untilShift = 10 - (state.geometryClock % 10); lessonHint.textContent = `LEVEL 2 · ${Math.ceil(state.timeRemaining).toString().padStart(2, "0")}s · ${untilShift <= 3 ? "GEOMETRY SHIFT IN " + Math.ceil(untilShift) + "s" : "Routes are changing with the tide"}`; lessonHint.classList.toggle("warning", untilShift <= 3); if (state.geometryClock >= 10) shiftGeometry(); if (state.timeRemaining <= 0) loseLevel(); }
     updateTimerDisplay();
-    const left = input.has("a") || input.has("arrowleft"); const right = input.has("d") || input.has("arrowright");
+    updateHud(); const left = input.has("a") || input.has("arrowleft"); const right = input.has("d") || input.has("arrowright");
     const forward = input.has("w") || input.has("arrowup"); const reverse = input.has("s") || input.has("arrowdown");
     if (!state.inGame) return;
     let directionX = right - left; let directionY = reverse - forward; const magnitude = Math.hypot(directionX, directionY) || 1;
@@ -116,7 +119,7 @@
       if (!solidColliders().some(collider => overlaps(playerBounds(p.x, nextY), collider))) p.y = nextY; else hit = true;
     }
     const inStorm = state.stormZones.some(zone => overlaps(playerBounds(), obstacleBounds(zone))); p.collisionState = inStorm ? "storm" : hit ? "solid" : "clear";
-    if (state.inGame && state.shelters.some(shelter => overlaps(playerBounds(), obstacleBounds(shelter)))) completeLevel();
+    if (state.inGame && state.shelters.some(shelter => overlaps(playerBounds(), obstacleBounds(shelter)))) { state.score = state.level === 2 ? 500 + Math.floor(state.timeRemaining) * 10 : 300 + Math.max(0, 180 - Math.floor(state.timeElapsed)) * 2; completeLevel(); }
   }
 
   function render() {
