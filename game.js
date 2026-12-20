@@ -7,6 +7,7 @@
   const windValue = document.getElementById("windValue");
   const visibilityValue = document.getElementById("visibilityValue");
   const statusText = document.getElementById("statusText");
+  const timerLabel = document.getElementById("timerLabel"); const timerValue = document.getElementById("timerValue"); const timerCard = document.querySelector(".timer-card");
   const positionValue = document.getElementById("positionValue"); const shelterValue = document.getElementById("shelterValue"); const shelterArrow = document.getElementById("shelterArrow"); const routeList = document.getElementById("routeList"); const routeWeather = document.getElementById("routeWeather");
   const menuScreen = document.getElementById("menuScreen");
   const panel = document.getElementById("panel");
@@ -15,12 +16,12 @@
   const lessonHint = document.getElementById("lessonHint");
 
   const input = new Set();
-  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, level: 1, timeRemaining: 0, geometryClock: 0, geometryPhase: 0,
+  const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false, paused: false, outcome: "active", level: 1, timeElapsed: 0, timeRemaining: 0, geometryClock: 0, geometryPhase: 0,
     player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 }, collisionState: "clear" }, environment: { roads: [], water: [], buildings: [], trees: [], rocks: [], safeZones: [], start: { x: .14, y: .82 } }, walls: [], obstacles: [], shelters: [], stormZones: [], selectedRoute: 0, routes: [{ name: "Beacon Ridge", bearing: 42, target: [0.82, 0.18] }, { name: "North Haven", bearing: 8, target: [0.18, 0.12] }, { name: "Cove Passage", bearing: 132, target: [0.74, 0.82] }], waves: [] };
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
-    window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) event.preventDefault(); input.add(key); });
+    window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "p"].includes(key)) event.preventDefault(); if (key === "p" && state.inGame) { state.paused = !state.paused; statusText.textContent = state.paused ? "Game paused" : "Voyage in progress"; } input.add(key); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     panelBody.addEventListener("click", event => { const action = event.target.closest("[data-action]")?.dataset.action; if (action) handleAction(action); });
@@ -50,7 +51,10 @@
     if (content) { panelTitle.textContent = content[0]; panelBody.innerHTML = `<p>${content[1]}</p>`; menuScreen.hidden = true; panel.hidden = false; }
   }
 
-  function startLevel(level) { state.level = level; state.inGame = true; state.timeRemaining = level === 2 ? 75 : 0; state.geometryClock = 0; state.geometryPhase = 0; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; menuScreen.hidden = true; panel.hidden = true; lessonHint.classList.remove("warning"); lessonHint.textContent = level === 2 ? "LEVEL 2 · 01:15 · Geometry shift in 10 seconds" : "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = level === 2 ? "Medium route active" : "Voyage in progress"; }
+  function startLevel(level) { state.level = level; state.inGame = true; state.paused = false; state.outcome = "active"; state.timeElapsed = 0; state.timeRemaining = level === 2 ? 75 : 0; state.geometryClock = 0; state.geometryPhase = 0; state.player.x = state.width * state.environment.start.x; state.player.y = state.height * state.environment.start.y; timerLabel.textContent = level === 2 ? "COUNTDOWN" : "ELAPSED"; timerCard.classList.remove("warning"); updateTimerDisplay(); menuScreen.hidden = true; panel.hidden = true; lessonHint.classList.remove("warning"); lessonHint.textContent = level === 2 ? "LEVEL 2 · 01:15 · Geometry shift in 10 seconds" : "LEVEL 1 · Follow an OPEN route to the illuminated shelter"; statusText.textContent = level === 2 ? "Medium route active" : "Voyage in progress"; }
+  function formatTime(seconds) { const safeSeconds = Math.max(0, Math.floor(seconds)); return `${String(Math.floor(safeSeconds / 60)).padStart(2, "0")}:${String(safeSeconds % 60).padStart(2, "0")}`; }
+  function updateTimerDisplay() { const value = state.level === 2 ? state.timeRemaining : state.timeElapsed; timerValue.textContent = formatTime(value); timerCard.classList.toggle("warning", state.level === 2 && state.timeRemaining <= 15); }
+  function loseLevel() { state.inGame = false; state.paused = false; state.outcome = "lost"; state.timeRemaining = 0; updateTimerDisplay(); panelTitle.textContent = "Storm front arrived"; panelBody.innerHTML = '<p class="completion-mark">!</p><p><strong>VOYAGE LOST</strong></p><p>The countdown ended before shelter was reached. Review the open routes and try again.</p><button class="menu-button primary" data-action="replay">Retry level <span>↻</span></button>'; menuScreen.hidden = true; panel.hidden = false; statusText.textContent = "Countdown ended"; lessonHint.textContent = "LEVEL 2 · Voyage lost"; }
 
   function completeLevel() { const levelName = state.level === 2 ? "LEVEL 2 COMPLETE" : "LEVEL 1 COMPLETE"; state.inGame = false; panelTitle.textContent = "Shelter reached"; panelBody.innerHTML = `<p class="completion-mark">✓</p><p><strong>${levelName}</strong></p><p>${state.level === 2 ? "You mastered shifting geometry, route warnings, and the shelter countdown." : "You learned the essentials: move with the helm, read route states, and adapt when the weather shifts."}</p><button class="menu-button primary" data-action="replay">Replay level <span>↻</span></button>`; menuScreen.hidden = true; panel.hidden = false; statusText.textContent = "Shelter secured"; lessonHint.textContent = `${levelName} · Shelter secured`; }
 
@@ -66,7 +70,10 @@
 
   function update(delta) {
     state.elapsed += delta;
-    if (state.inGame && state.level === 2) { state.timeRemaining = Math.max(0, state.timeRemaining - delta); state.geometryClock += delta; const untilShift = 10 - (state.geometryClock % 10); lessonHint.textContent = `LEVEL 2 · ${Math.ceil(state.timeRemaining).toString().padStart(2, "0")}s · ${untilShift <= 3 ? "GEOMETRY SHIFT IN " + Math.ceil(untilShift) + "s" : "Routes are changing with the tide"}`; lessonHint.classList.toggle("warning", untilShift <= 3); if (state.geometryClock >= 10) shiftGeometry(); if (state.timeRemaining <= 0) { state.inGame = false; statusText.textContent = "Time expired"; lessonHint.textContent = "LEVEL 2 · Try again and watch the route warnings"; } }
+    if (state.paused || !state.inGame) { updateTimerDisplay(); return; }
+    state.timeElapsed += delta;
+    if (state.inGame && state.level === 2) { state.timeRemaining = Math.max(0, state.timeRemaining - delta); state.geometryClock += delta; const untilShift = 10 - (state.geometryClock % 10); lessonHint.textContent = `LEVEL 2 · ${Math.ceil(state.timeRemaining).toString().padStart(2, "0")}s · ${untilShift <= 3 ? "GEOMETRY SHIFT IN " + Math.ceil(untilShift) + "s" : "Routes are changing with the tide"}`; lessonHint.classList.toggle("warning", untilShift <= 3); if (state.geometryClock >= 10) shiftGeometry(); if (state.timeRemaining <= 0) loseLevel(); }
+    updateTimerDisplay();
     const left = input.has("a") || input.has("arrowleft"); const right = input.has("d") || input.has("arrowright");
     const forward = input.has("w") || input.has("arrowup"); const reverse = input.has("s") || input.has("arrowdown");
     if (!state.inGame) return;
