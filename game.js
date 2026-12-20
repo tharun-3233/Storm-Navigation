@@ -14,14 +14,15 @@
 
   const input = new Set();
   const state = { width: 0, height: 0, lastTime: 0, elapsed: 0, wind: 24, visibility: 72, inGame: false,
-    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 } }, waves: [] };
+    player: { x: 0, y: 0, width: 34, height: 48, movementSpeed: 150, currentAnimation: "idle", direction: "south", animationTime: 0, frame: 0, vx: 0, vy: 0, collision: { left: 8, right: 8, top: 7, bottom: 4 } }, obstacles: [], waves: [] };
 
   function initialize() {
     window.addEventListener("resize", resizeCanvas);
-    window.addEventListener("keydown", event => { input.add(event.key.toLowerCase()); });
+    window.addEventListener("keydown", event => { const key = event.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) event.preventDefault(); input.add(key); });
     window.addEventListener("keyup", event => { input.delete(event.key.toLowerCase()); });
     document.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => handleAction(button.dataset.action)));
     resizeCanvas();
+    state.obstacles = [{ x: .18, y: .26, width: 100, height: 24 }, { x: .66, y: .62, width: 126, height: 26 }, { x: .42, y: .78, width: 76, height: 20 }];
     for (let i = 0; i < 24; i += 1) state.waves.push({ x: Math.random(), y: Math.random(), length: 30 + Math.random() * 80, speed: .3 + Math.random() * .7, opacity: .08 + Math.random() * .18 });
     requestAnimationFrame(gameLoop);
   }
@@ -48,19 +49,29 @@
     const left = input.has("a") || input.has("arrowleft"); const right = input.has("d") || input.has("arrowright");
     const forward = input.has("w") || input.has("arrowup"); const reverse = input.has("s") || input.has("arrowdown");
     if (!state.inGame) return;
-    state.player.vx = (right - left) * state.player.movementSpeed; state.player.vy = (reverse - forward) * state.player.movementSpeed;
-    const moving = state.player.vx !== 0 || state.player.vy !== 0; const running = input.has("shift");
-    const movementScale = running ? 1.65 : 1; state.player.vx *= movementScale; state.player.vy *= movementScale;
+    let directionX = right - left; let directionY = reverse - forward; const magnitude = Math.hypot(directionX, directionY) || 1;
+    directionX /= magnitude; directionY /= magnitude;
+    const moving = Boolean(right || left || forward || reverse); const running = input.has("shift");
+    const movementScale = running ? 1.65 : 1; state.player.vx = directionX * state.player.movementSpeed * movementScale; state.player.vy = directionY * state.player.movementSpeed * movementScale;
     if (moving) { if (Math.abs(state.player.vx) > Math.abs(state.player.vy)) state.player.direction = state.player.vx > 0 ? "east" : "west"; else state.player.direction = state.player.vy > 0 ? "south" : "north"; }
     state.player.currentAnimation = moving ? (running ? "run" : "walk") : "idle";
     state.player.animationTime += delta * (running ? 12 : moving ? 8 : 3);
     state.player.frame = Math.floor(state.player.animationTime) % (state.player.currentAnimation === "idle" ? 2 : 4);
-    state.player.x = Math.max(state.player.width / 2, Math.min(state.width - state.player.width / 2, state.player.x + state.player.vx * delta));
-    state.player.y = Math.max(state.player.height / 2, Math.min(state.height - state.player.height / 2, state.player.y + state.player.vy * delta));
+    moveWithCollision(state.player.vx * delta, 0); moveWithCollision(0, state.player.vy * delta);
     state.wind = Math.round(24 + Math.sin(state.elapsed * .35) * 5); state.visibility = Math.round(72 + Math.sin(state.elapsed * .2) * 8);
     const headings = { north: 0, east: 90, south: 180, west: 270 }; headingValue.textContent = `${String(headings[state.player.direction]).padStart(3, "0")}°`;
     windValue.textContent = `${state.wind} kn`; visibilityValue.textContent = `${state.visibility}%`;
     statusText.textContent = state.player.currentAnimation === "run" ? "Full speed ahead" : "Systems nominal";
+  }
+
+  function playerBounds(x = state.player.x, y = state.player.y) { const p = state.player; return { left: x - p.width / 2 + p.collision.left, right: x + p.width / 2 - p.collision.right, top: y - p.height / 2 + p.collision.top, bottom: y + p.height / 2 - p.collision.bottom }; }
+  function obstacleBounds(obstacle) { return { left: obstacle.x * state.width, right: obstacle.x * state.width + obstacle.width, top: obstacle.y * state.height, bottom: obstacle.y * state.height + obstacle.height }; }
+  function overlaps(first, second) { return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top; }
+  function moveWithCollision(dx, dy) {
+    const p = state.player; const nextX = Math.max(p.width / 2 - p.collision.left, Math.min(state.width - p.width / 2 + p.collision.right, p.x + dx)); const horizontalBounds = playerBounds(nextX, p.y);
+    if (!state.obstacles.some(obstacle => overlaps(horizontalBounds, obstacleBounds(obstacle)))) p.x = nextX;
+    const nextY = Math.max(p.height / 2 - p.collision.top, Math.min(state.height - p.height / 2 + p.collision.bottom, p.y + dy)); const verticalBounds = playerBounds(p.x, nextY);
+    if (!state.obstacles.some(obstacle => overlaps(verticalBounds, obstacleBounds(obstacle)))) p.y = nextY;
   }
 
   function render() {
@@ -68,6 +79,7 @@
     const gradient = context.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "#193d4a"); gradient.addColorStop(1, "#081b27"); context.fillStyle = gradient; context.fillRect(0, 0, width, height);
     context.strokeStyle = "#a7e8e51f"; context.lineWidth = 1;
     state.waves.forEach(wave => { const x = (wave.x * width + state.elapsed * wave.speed * 18) % (width + wave.length) - wave.length; const y = wave.y * height; context.globalAlpha = wave.opacity; context.beginPath(); context.moveTo(x, y); context.quadraticCurveTo(x + wave.length / 2, y - 4, x + wave.length, y); context.stroke(); }); context.globalAlpha = 1;
+    state.obstacles.forEach(obstacle => { const bounds = obstacleBounds(obstacle); context.fillStyle = "#07161ccc"; context.strokeStyle = "#75c8c044"; context.beginPath(); context.roundRect(bounds.left, bounds.top, obstacle.width, obstacle.height, 8); context.fill(); context.stroke(); context.fillStyle = "#b9eee31c"; context.fillRect(bounds.left + 12, bounds.top + 5, obstacle.width - 24, 2); });
     drawCharacter();
   }
 
